@@ -86,6 +86,7 @@
       birth: (1<<3),            // 3
       prey: [],                 // type ids
       starve: 6,
+      offspring: 0,
     }, partial);
   }
 
@@ -110,7 +111,7 @@
       types: [
         makeType({ id: 1, name: 'Трава', color: '#66E07A', behavior: 'classic', survive: (1<<2)|(1<<3)|(1<<4), birth: (1<<3) }),
         makeType({ id: 2, name: 'Травоядное', color: '#4ECDC4', behavior: 'wanderer', survive: 0, birth: 0 }),
-        makeType({ id: 3, name: 'Хищник', color: '#FF6B6B', behavior: 'predator', survive: 0, birth: 0, prey: [2], starve: 8 })
+        makeType({ id: 3, name: 'Хищник', color: '#FF6B6B', behavior: 'predator', survive: 0, birth: 0, prey: [2], starve: 8, offspring: 1 })
       ],
       selectedTypeId: 1,
       seed: 'ecosystem'
@@ -326,8 +327,31 @@
             next[ni] = id;
             nextMeta[ni] = 0;
             acted[ni] = 1; // mark prey as consumed so it doesn't act
-            // also mark source as acted (predator moved)
-            acted[i] = 1;
+            acted[i] = 1;   // predator moved from source
+
+            // offspring: place extra predators in nearby free cells
+            const offspring = clamp(Number(t.offspring) || 0, 0, 7);
+            if (offspring > 0) {
+              let placed = 0;
+              // try neighbors around the eaten cell first, then around source
+              const nbs2 = getNeighborsShuffled(ni % COLS, (ni / COLS) | 0);
+              for (let k = 0; k < nbs2.length && placed < offspring; k++) {
+                const oi = nbs2[k];
+                if (oi === i) continue;
+                if (next[oi] === 0 && grid[oi] === 0) {
+                  next[oi] = id;
+                  nextMeta[oi] = 0;
+                  placed++;
+                }
+              }
+              // also allow spawning on the source cell if still free
+              if (placed < offspring && next[i] === 0) {
+                next[i] = id;
+                nextMeta[i] = 0;
+                placed++;
+              }
+            }
+
             ate = true;
             break;
           }
@@ -877,6 +901,8 @@
     $('typeBehavior').value = t.behavior;
     $('typeStarve').value = String(t.starve || 6);
     $('starveVal').textContent = String(t.starve || 6);
+    $('typeOffspring').value = String(t.offspring || 0);
+    $('offspringVal').textContent = String(t.offspring || 0);
 
     buildRuleChecks('surviveChecks', t.survive || 0, (mask) => {
       t.survive = mask;
@@ -910,9 +936,10 @@
     $('birthField').style.display = isClassic ? '' : 'none';
     $('preyField').style.display = isPred ? '' : 'none';
     $('starveField').style.display = isPred ? '' : 'none';
+    $('offspringField').style.display = isPred ? '' : 'none';
     const hints = {
       classic: 'Классика: клетка выживает при указанном числе соседей своего типа и рождается в пустой клетке при указанном числе соседей.',
-      predator: 'Хищник: ищет жертву в соседних 8 клетках и поглощает её. Без еды голод растёт, и после лимита хищник умирает.',
+      predator: 'Хищник: ищет жертву в соседних 8 клетках и поглощает её. При поедании может оставить потомство. Без еды голод растёт, и после лимита хищник умирает.',
       wall: 'Стена: статичная клетка. Не размножается, не двигается и не исчезает сама.',
       wanderer: 'Блуждающая: на каждом шаге пытается перейти в случайную свободную соседнюю клетку.'
     };
@@ -1097,7 +1124,8 @@
         survive: maskToArr(t.survive || 0),
         birth: maskToArr(t.birth || 0),
         prey: [...(t.prey || [])],
-        starve: t.starve || 6
+        starve: t.starve || 6,
+        offspring: clamp(Number(t.offspring)||0, 0, 7)
       }))
     };
   }
@@ -1123,7 +1151,8 @@
         survive: Array.isArray(src.survive) ? arrToMask(src.survive) : (1<<2)|(1<<3),
         birth: Array.isArray(src.birth) ? arrToMask(src.birth) : (1<<3),
         prey: Array.isArray(src.prey) ? src.prey.map(Number).filter(n=>Number.isFinite(n)&&n>0) : [],
-        starve: clamp(Number(src.starve)||6, 1, 30)
+        starve: clamp(Number(src.starve)||6, 1, 30),
+        offspring: clamp(Number(src.offspring)||0, 0, 7)
       }));
     }
     // remap prey to existing ids where possible (keep as-is if valid)
@@ -1384,6 +1413,12 @@
       $('starveVal').textContent = String(t.starve);
       saveToLocalStorageQuiet();
     });
+    $('typeOffspring').addEventListener('input', (e) => {
+      const t = getSelectedType(); if (!t) return;
+      t.offspring = clamp(Number(e.target.value)||0, 0, 7);
+      $('offspringVal').textContent = String(t.offspring);
+      saveToLocalStorageQuiet();
+    });
     $('deleteTypeBtn').addEventListener('click', () => {
       const t = getSelectedType(); if (!t) return;
       if (state.types.length <= 1) { showNote('Нужен хотя бы один тип.', true); return; }
@@ -1414,15 +1449,9 @@
     $('importTextBtn').addEventListener('click', importFromText);
 
     // Panel toggle (mobile bottom sheet)
-    $('panelToggle').addEventListener('click', () => {
-      state.panelOpen = !state.panelOpen;
-      $('sidePanel').classList.toggle('open', state.panelOpen);
-      $('panelToggle').setAttribute('aria-expanded', state.panelOpen ? 'true' : 'false');
-    });
     $('closePanel').addEventListener('click', () => {
       state.panelOpen = false;
       $('sidePanel').classList.remove('open');
-      $('panelToggle').setAttribute('aria-expanded', 'false');
     });
     $('sheetHandle').addEventListener('click', () => {
       state.panelOpen = !state.panelOpen;

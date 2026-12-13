@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#111827" />
+  <title>Живой мир — симулятор клеточного автомата</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <div class="brand-title">Живой мир</div>
+          <div class="brand-sub">клеточный автомат</div>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="stat-label">Поколение</span><strong id="genStat">0</strong></div>
+        <div class="stat stat-wide">
+          <span class="stat-label">Популяция</span>
+          <div class="popbar" id="popBar" aria-label="Популяция по типам"></div>
+          <div class="pop-legend" id="popLegend"></div>
+        </div>
+      </div>
+      <button class="btn btn-ghost panel-toggle" id="panelToggle" aria-expanded="false" aria-controls="sidePanel" title="Настройки">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        <span class="btn-label">Настройки</span>
+      </button>
+    </header>
+
+    <main class="workspace">
+      <section class="stage">
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="world" aria-label="Игровое поле" role="img"></canvas>
+          <div class="hint" id="hint">
+            <span class="desktop-hint">ЛКМ — рисовать · ПКМ/колесо — камера · колесо — зум</span>
+            <span class="mobile-hint">1 палец — рисовать · 2 пальца — зум и панорама</span>
+          </div>
+          <div class="floating-tools" id="floatingTools">
+            <div class="tool-group">
+              <button class="tool-btn active" data-tool="brush" id="toolBrush" title="Кисть">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                <span>Кисть</span>
+              </button>
+              <button class="tool-btn" data-tool="eraser" id="toolEraser" title="Ластик">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 20H7L3 16a2 2 0 0 1 0-2.8L12.2 4a2 2 0 0 1 2.8 0l6 6a2 2 0 0 1 0 2.8L13 20"/><path d="m6 11 7 7"/></svg>
+                <span>Ластик</span>
+              </button>
+              <button class="tool-btn" data-tool="pan" id="toolPan" title="Камера">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20"/><path d="m8 6-4 6 4 6M16 6l4 6-4 6"/></svg>
+                <span>Камера</span>
+              </button>
+            </div>
+            <div class="tool-group tool-group-brush">
+              <label class="mini-label" for="brushSize">Размер</label>
+              <input id="brushSize" type="range" min="1" max="12" value="2" />
+              <span class="mini-value" id="brushSizeVal">2</span>
+            </div>
+            <div class="tool-group tool-group-type">
+              <label class="mini-label" for="activeType">Тип</label>
+              <select id="activeType" class="select compact"></select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel" id="sidePanel">
+        <div class="sheet-handle" id="sheetHandle" aria-hidden="true"><span></span></div>
+        <div class="panel-inner">
+          <div class="panel-head">
+            <div>
+              <h2>Настройки мира</h2>
+              <p class="muted">Создавайте свои виды клеток и правила.</p>
+            </div>
+            <button class="btn btn-ghost btn-icon mobile-only" id="closePanel" aria-label="Закрыть">✕</button>
+          </div>
+
+          <section class="card">
+            <div class="card-title-row">
+              <h3>Управление</h3>
+              <div class="status-pill" id="runPill">Пауза</div>
+            </div>
+            <div class="controls-row">
+              <button class="btn btn-primary" id="playPauseBtn">
+                <span id="playPauseIcon">▶</span> <span id="playPauseText">Старт</span>
+              </button>
+              <button class="btn" id="stepBtn" title="Один шаг">Шаг +1</button>
+              <button class="btn" id="clearBtn" title="Очистить поле">Очистить</button>
+              <button class="btn" id="resetViewBtn" title="Сбросить камеру">Сброс зума</button>
+            </div>
+            <div class="field">
+              <div class="field-label"><label for="speedRange">Скорость</label><span id="speedVal">12 пок./с</span></div>
+              <input id="speedRange" type="range" min="1" max="60" value="12" />
+            </div>
+            <div class="field field-inline">
+              <label for="boundaryMode">Границы мира</label>
+              <select id="boundaryMode" class="select">
+                <option value="torus">Замкнутый тор</option>
+                <option value="wall">Непроходимые стены</option>
+              </select>
+            </div>
+            <div class="field">
+              <div class="field-label"><label for="randomDensity">Случайная заливка</label><span id="densityVal">25%</span></div>
+              <input id="randomDensity" type="range" min="1" max="100" value="25" />
+            </div>
+            <div class="controls-row">
+              <button class="btn" id="randomBtn">Засеять шумом</button>
+              <button class="btn btn-ghost" id="fitBtn">Вписать поле</button>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-title-row">
+              <h3>Сценарии</h3>
+            </div>
+            <div class="preset-grid">
+              <button class="btn preset-btn" data-preset="life">Классическая жизнь</button>
+              <button class="btn preset-btn" data-preset="ecosystem">Экосистема</button>
+              <button class="btn preset-btn" data-preset="war">Война колоний</button>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-title-row">
+              <h3>Типы клеток</h3>
+              <button class="btn btn-small" id="addTypeBtn">+ Добавить</button>
+            </div>
+            <div id="typeList" class="type-list"></div>
+          </section>
+
+          <section class="card" id="editorCard">
+            <div class="card-title-row">
+              <h3>Редактор типа</h3>
+              <span class="muted small" id="editorIdLabel"></span>
+            </div>
+            <div class="editor-grid">
+              <label class="field">
+                <span>Название</span>
+                <input id="typeName" class="input" type="text" maxlength="24" />
+              </label>
+              <label class="field">
+                <span>Цвет</span>
+                <div class="color-row">
+                  <input id="typeColor" type="color" class="color-input" value="#7CFC7C" />
+                  <div class="palette" id="palette">
+                    <button class="swatch" data-color="#7CFC7C" style="background:#7CFC7C"></button>
+                    <button class="swatch" data-color="#4ECDC4" style="background:#4ECDC4"></button>
+                    <button class="swatch" data-color="#FF6B6B" style="background:#FF6B6B"></button>
+                    <button class="swatch" data-color="#FFD166" style="background:#FFD166"></button>
+                    <button class="swatch" data-color="#A78BFA" style="background:#A78BFA"></button>
+                    <button class="swatch" data-color="#F9FAFB" style="background:#F9FAFB"></button>
+                  </div>
+                </div>
+              </label>
+              <label class="field">
+                <span>Поведение</span>
+                <select id="typeBehavior" class="select">
+                  <option value="classic">Классическая (колония)</option>
+                  <option value="predator">Хищник / вирус</option>
+                  <option value="wall">Стена / препятствие</option>
+                  <option value="wanderer">Блуждающая (организм)</option>
+                </select>
+              </label>
+              <div class="field" id="surviveField">
+                <div class="field-label"><span>Выживание (соседей своего типа)</span><span id="surviveVal" class="muted"></span></div>
+                <div class="checks" id="surviveChecks"></div>
+              </div>
+              <div class="field" id="birthField">
+                <div class="field-label"><span>Рождение (соседей своего типа)</span><span id="birthVal" class="muted"></span></div>
+                <div class="checks" id="birthChecks"></div>
+              </div>
+              <div class="field" id="preyField">
+                <div class="field-label"><span>Жертвы (кого поглощает)</span></div>
+                <div class="checks checks-wrap" id="preyChecks"></div>
+              </div>
+              <label class="field" id="starveField">
+                <div class="field-label"><span>Голод (смерть через N шагов без еды)</span><span id="starveVal">6</span></div>
+                <input id="typeStarve" type="range" min="1" max="30" value="6" />
+              </label>
+            </div>
+            <p class="hint-text" id="behaviorHint"></p>
+            <div class="controls-row">
+              <button class="btn btn-danger" id="deleteTypeBtn">Удалить тип</button>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-title-row">
+              <h3>Сохранение</h3>
+            </div>
+            <p class="muted small">Экспортируйте конфигурацию видов и правил в JSON или импортируйте её обратно.</p>
+            <div class="controls-row">
+              <button class="btn" id="exportBtn">Экспорт JSON</button>
+              <button class="btn" id="copyBtn">Копировать JSON</button>
+            </div>
+            <div class="controls-row">
+              <button class="btn" id="importBtn">Импорт из файла</button>
+              <button class="btn btn-ghost" id="importTextBtn">Импорт из текста</button>
+            </div>
+            <textarea id="jsonArea" class="json-area" placeholder="Сюда можно вставить JSON для импорта..." spellcheck="false"></textarea>
+            <input type="file" id="importFile" accept="application/json,.json" hidden />
+            <div class="save-note" id="saveNote" aria-live="polite"></div>
+          </section>
+
+          <div class="panel-footer muted small">
+            <span>Сетка: <strong id="gridInfo"></strong></span>
+            <span>Vanilla JS + Canvas</span>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>
